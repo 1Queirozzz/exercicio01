@@ -1,0 +1,12 @@
+import { Module } from '@nestjs/common';
+import { MedicoController } from './medico.controller.js';
+import { MedicoService } from './medico.service.js';
+import { MongooseModule } from '@nestjs/mongoose';
+import { Medico, MedicoSchema } from './schema/medicoschema.js';
+
+@Module({
+  imports: [MongooseModule.forFeature([{ name: Medico.name, schema: MedicoSchema }])],
+  controllers: [MedicoController],
+  providers: [MedicoService]
+})
+export class MedicoModule {}

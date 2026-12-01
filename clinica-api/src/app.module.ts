@@ -5,12 +5,23 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { PacienteModule } from './paciente/paciente.module.js';
 import { MedicoModule } from './medico/medico.module.js';
 import { ConsultaModule } from './consulta/consulta.module.js';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 
 @Module({
   imports: [
-    MongooseModule.forRoot(
-      process.env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017/clinica',
-    ),
+    ConfigModule.forRoot({
+      isGlobal: true,
+    }),
+    MongooseModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        uri:
+          config.get<string>('MONGODB_URI') ??
+          'mongodb://localhost:27017/clinica',
+        
+      }),
+    }),
     PacienteModule,
     MedicoModule,
     ConsultaModule,

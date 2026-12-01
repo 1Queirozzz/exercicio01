@@ -6,12 +6,16 @@ export class Consulta {
   @Prop({ required: true, unique: true })
   codigoAtendimento!: string;
   @Prop({ required: true })
-  pacientId!: Types.ObjectId;
+  pacienteId!: Types.ObjectId;
   @Prop({ required: true })
   medicoId!: Types.ObjectId;
   @Prop({ required: true, min: 0 })
   valorCobrado!: number;
-  @Prop({ enum: ['AGENDADA', 'REALIZADA', 'CANCELADA'], default: 'AGENDADA' })
+  @Prop({ enum: ['Agendada', 'Realizada', 'Cancelada'], default: 'Agendada' })
   status!: string;
+  @Prop({ trim: true })
+  observacoesMedicas!: string;
+  @Prop({ type: Date, default: null })
+  deletedAt!: Date | null;
 }
 export const ConsultaSchema = SchemaFactory.createForClass(Consulta);

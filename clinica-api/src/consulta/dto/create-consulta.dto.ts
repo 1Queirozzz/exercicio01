@@ -1,5 +1,6 @@
 import {
   IsMongoId,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
@@ -10,7 +11,7 @@ export class CreateConsultaDto {
   codigoAtendimento!: string;
 
   @IsMongoId()
-  pacientId!: string;
+  pacienteId!: string;
 
   @IsMongoId()
   medicoId!: string;
@@ -19,6 +20,6 @@ export class CreateConsultaDto {
   valorCobrado!: number;
 
   @IsOptional()
-  @IsString()
+  @IsIn(['Agendada', 'Realizada', 'Cancelada'])
   status?: string;
 }

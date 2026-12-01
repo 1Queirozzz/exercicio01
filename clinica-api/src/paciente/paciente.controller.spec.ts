@@ -8,6 +8,8 @@ describe('PacienteController', () => {
     create: vi.fn(),
     findAll: vi.fn(),
     findOne: vi.fn(),
+    reativar: vi.fn(),
+    remove: vi.fn(),
   };
 
   beforeEach(async () => {
@@ -39,6 +41,29 @@ describe('PacienteController', () => {
     ).resolves.toBe(paciente);
     expect(response.location).toHaveBeenCalledWith(
       '/pacientes/507f1f77bcf86cd799439011',
+    );
+  });
+
+  it('delegates patient reactivation to the service', async () => {
+    const patient = { ativo: true };
+    pacienteService.reativar.mockResolvedValue(patient);
+
+    await expect(
+      controller.reativar('507f1f77bcf86cd799439011'),
+    ).resolves.toBe(patient);
+    expect(pacienteService.reativar).toHaveBeenCalledWith(
+      '507f1f77bcf86cd799439011',
+    );
+  });
+
+  it('delegates patient deletion to the service', async () => {
+    pacienteService.remove.mockResolvedValue(undefined);
+
+    await expect(
+      controller.remove('507f1f77bcf86cd799439011'),
+    ).resolves.toBeUndefined();
+    expect(pacienteService.remove).toHaveBeenCalledWith(
+      '507f1f77bcf86cd799439011',
     );
   });
 });

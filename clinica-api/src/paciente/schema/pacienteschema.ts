@@ -15,5 +15,7 @@ export class Paciente {
   convenio!: string;
   @Prop({default: true})
   ativo!: boolean;
+  @Prop({ default: 0, min: 0 })
+  totalConsultasRealizadas!: number;
 }
 export const PacienteSchema = SchemaFactory.createForClass(Paciente);

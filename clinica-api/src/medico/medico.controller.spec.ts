@@ -8,6 +8,7 @@ describe('MedicoController', () => {
     create: vi.fn(),
     findAll: vi.fn(),
     findOne: vi.fn(),
+    remove: vi.fn(),
   };
 
   beforeEach(async () => {
@@ -44,6 +45,17 @@ describe('MedicoController', () => {
     ).resolves.toBe(medico);
     expect(response.location).toHaveBeenCalledWith(
       '/medicos/507f1f77bcf86cd799439011',
+    );
+  });
+
+  it('delegates doctor deletion to the service', async () => {
+    medicoService.remove.mockResolvedValue(undefined);
+
+    await expect(
+      controller.remove('507f1f77bcf86cd799439011'),
+    ).resolves.toBeUndefined();
+    expect(medicoService.remove).toHaveBeenCalledWith(
+      '507f1f77bcf86cd799439011',
     );
   });
 });

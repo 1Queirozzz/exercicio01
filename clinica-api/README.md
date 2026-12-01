@@ -56,6 +56,9 @@ ambiente `PORT`.
 | `POST` | `/pacientes` | Cadastra um paciente |
 | `GET` | `/pacientes` | Lista e filtra pacientes |
 | `GET` | `/pacientes/:id` | Busca um paciente pelo ID |
+| `PATCH` | `/pacientes/:id` | Atualiza parcialmente nome, idade ou convênio |
+| `PATCH` | `/pacientes/:id/reativar` | Reativa o cadastro de um paciente |
+| `DELETE` | `/pacientes/:id` | Desativa logicamente paciente sem consultas agendadas |
 
 Exemplo de corpo para `POST /pacientes`:
 
@@ -83,6 +86,8 @@ letras maiúsculas de minúsculas.
 | `POST` | `/medicos` | Cadastra um médico |
 | `GET` | `/medicos` | Lista e filtra médicos |
 | `GET` | `/medicos/:id` | Busca um médico pelo ID |
+| `PATCH` | `/medicos/:id` | Atualiza parcialmente especialidade ou valor da consulta |
+| `DELETE` | `/medicos/:id` | Remove médico sem proteção nem histórico de consultas |
 
 Exemplo de corpo para `POST /medicos`:
 
@@ -108,23 +113,39 @@ Filtros disponíveis: `especialidade`, `minValor` e `maxValor`.
 | `POST` | `/consultas` | Cadastra uma consulta |
 | `GET` | `/consultas` | Lista e filtra consultas |
 | `GET` | `/consultas/:id` | Busca uma consulta pelo ID |
+| `PATCH` | `/consultas/:id` | Atualiza valor, observações médicas ou status |
+| `PATCH` | `/consultas/:id/finalizar` | Finaliza uma consulta agendada e atualiza o histórico do paciente |
+| `PATCH` | `/consultas/:id/cancelar` | Cancela uma consulta e registra a data de exclusão |
+| `DELETE` | `/consultas/:id` | Remove fisicamente uma consulta cancelada |
 
 Exemplo de corpo para `POST /consultas`:
 
 ```json
 {
   "codigoAtendimento": "ATD-001",
-  "pacientId": "507f1f77bcf86cd799439011",
+  "pacienteId": "507f1f77bcf86cd799439011",
   "medicoId": "507f1f77bcf86cd799439012",
   "valorCobrado": 150,
-  "status": "AGENDADA"
+  "status": "Agendada"
 }
 ```
 
 Filtros disponíveis: `status`, `minValor` e `maxValor`.
+Os status permitidos são `Agendada`, `Realizada` e `Cancelada`.
+Para finalizar uma consulta agendada, envie opcionalmente
+`observacoesMedicas` para `PATCH /consultas/:id/finalizar`. A finalização muda
+o status para `Realizada` e incrementa `totalConsultasRealizadas` do paciente
+vinculado. Consultas canceladas ou já realizadas não podem ser finalizadas.
+`PATCH /consultas/:id/cancelar` cancela uma consulta não finalizada e registra
+`deletedAt`. Uma consulta já realizada não pode ser cancelada.
+`PATCH /pacientes/:id/reativar` restaura `ativo: true` para o paciente indicado.
+As rotas DELETE respondem com `204 No Content`. Pacientes com consultas
+agendadas não podem ser desativados. Médicos protegidos ou com qualquer
+histórico de consultas não podem ser removidos. Consultas só podem ser
+removidas fisicamente depois de canceladas.
 
 ```text
-/consultas?status=AGENDADA&minValor=50&maxValor=200
+/consultas?status=Agendada&minValor=50&maxValor=200
 ```
 
 ### Ordenação e paginação
@@ -149,6 +170,10 @@ respondem com status `201`, incluindo o documento criado e o cabeçalho
 - `400 Bad Request`: dados inválidos, incluindo violações de enum ou de valor
   mínimo definido no schema.
 - `404 Not Found`: documento não encontrado na busca por ID.
+
+As rotas `PATCH` atualizam somente os campos enviados. Campos internos, como
+`_id`, `createdAt` e `__v`, não podem ser alterados. Em médicos, uma consulta
+atualizada para menos de `50` gera um alerta no log da aplicação.
 
 ## Testes
 

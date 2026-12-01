@@ -1,7 +1,11 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  Patch,
+  HttpCode,
+  HttpStatus,
   Param,
   Post,
   Query,
@@ -10,6 +14,7 @@ import {
 import type { Response } from 'express';
 import { CreatePacienteDto } from './dto/create-paciente.dto.js';
 import { FilterPacienteDto } from './dto/filter-paciente.dto.js';
+import { UpdatePacienteDto } from './dto/update-paciente.dto.js';
 import { PacienteService } from './paciente.service.js';
 
 @Controller('pacientes')
@@ -34,5 +39,21 @@ export class PacienteController {
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.pacienteService.findOne(id);
+  }
+
+  @Patch(':id')
+  update(@Param('id') id: string, @Body() updatePacienteDto: UpdatePacienteDto) {
+    return this.pacienteService.update(id, updatePacienteDto);
+  }
+
+  @Patch(':id/reativar')
+  reativar(@Param('id') id: string) {
+    return this.pacienteService.reativar(id);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  remove(@Param('id') id: string) {
+    return this.pacienteService.remove(id);
   }
 }

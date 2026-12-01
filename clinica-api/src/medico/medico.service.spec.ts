@@ -3,6 +3,7 @@ import { getModelToken } from '@nestjs/mongoose';
 import { Test, TestingModule } from '@nestjs/testing';
 import { MedicoService } from './medico.service.js';
 import { Medico } from './schema/medicoschema.js';
+import { Consulta } from '../consulta/schema/consultaschema.js';
 
 describe('MedicoService', () => {
   let service: MedicoService;
@@ -10,6 +11,11 @@ describe('MedicoService', () => {
     create: vi.fn(),
     find: vi.fn(),
     findById: vi.fn(),
+    findByIdAndUpdate: vi.fn(),
+    findByIdAndDelete: vi.fn(),
+  };
+  const consultaModel = {
+    findOne: vi.fn(),
   };
 
   beforeEach(async () => {
@@ -18,6 +24,7 @@ describe('MedicoService', () => {
       providers: [
         MedicoService,
         { provide: getModelToken(Medico.name), useValue: medicoModel },
+        { provide: getModelToken(Consulta.name), useValue: consultaModel },
       ],
     }).compile();
 
@@ -97,6 +104,84 @@ describe('MedicoService', () => {
     medicoModel.findById.mockReturnValue(query);
     await expect(
       service.findOne('507f1f77bcf86cd799439011'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('updates a doctor and warns when the consultation fee is below the clinic floor', async () => {
+    const doctor = { valorConsulta: 40 };
+    const query = { exec: vi.fn().mockResolvedValue(doctor) };
+    medicoModel.findByIdAndUpdate.mockReturnValue(query);
+    const warn = vi.spyOn(service['logger'], 'warn');
+
+    await expect(
+      service.update('507f1f77bcf86cd799439011', { valorConsulta: 40 }),
+    ).resolves.toBe(doctor);
+    expect(medicoModel.findByIdAndUpdate).toHaveBeenCalledWith(
+      '507f1f77bcf86cd799439011',
+      { $set: { valorConsulta: 40 } },
+      { new: true, runValidators: true },
+    );
+    expect(warn).toHaveBeenCalledWith(
+      'Atenção: Valor de consulta abaixo do piso da clínica.',
+    );
+  });
+
+  it('hard-deletes an unprotected doctor without consultation history', async () => {
+    const doctorQuery = {
+      exec: vi.fn().mockResolvedValue({ protegido: false }),
+    };
+    const consultationQuery = { exec: vi.fn().mockResolvedValue(null) };
+    const deleteQuery = { exec: vi.fn().mockResolvedValue({}) };
+    medicoModel.findById.mockReturnValue(doctorQuery);
+    consultaModel.findOne.mockReturnValue(consultationQuery);
+    medicoModel.findByIdAndDelete.mockReturnValue(deleteQuery);
+
+    await expect(
+      service.remove('507f1f77bcf86cd799439011'),
+    ).resolves.toBeUndefined();
+    expect(consultaModel.findOne).toHaveBeenCalledWith({
+      medicoId: '507f1f77bcf86cd799439011',
+    });
+    expect(medicoModel.findByIdAndDelete).toHaveBeenCalledWith(
+      '507f1f77bcf86cd799439011',
+    );
+  });
+
+  it('rejects deleting a protected doctor', async () => {
+    medicoModel.findById.mockReturnValue({
+      exec: vi.fn().mockResolvedValue({ protegido: true }),
+    });
+
+    await expect(
+      service.remove('507f1f77bcf86cd799439011'),
+    ).rejects.toThrow('Registro protegido do sistema não pode ser excluído');
+    expect(consultaModel.findOne).not.toHaveBeenCalled();
+    expect(medicoModel.findByIdAndDelete).not.toHaveBeenCalled();
+  });
+
+  it('rejects deleting a doctor with consultation history', async () => {
+    medicoModel.findById.mockReturnValue({
+      exec: vi.fn().mockResolvedValue({ protegido: false }),
+    });
+    consultaModel.findOne.mockReturnValue({
+      exec: vi.fn().mockResolvedValue({ status: 'Cancelada' }),
+    });
+
+    await expect(
+      service.remove('507f1f77bcf86cd799439011'),
+    ).rejects.toThrow(
+      'Médico possui histórico de atendimentos e não pode ser removido fisicamente',
+    );
+    expect(medicoModel.findByIdAndDelete).not.toHaveBeenCalled();
+  });
+
+  it('returns not found when deleting a missing doctor', async () => {
+    medicoModel.findById.mockReturnValue({
+      exec: vi.fn().mockResolvedValue(null),
+    });
+
+    await expect(
+      service.remove('507f1f77bcf86cd799439011'),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 });

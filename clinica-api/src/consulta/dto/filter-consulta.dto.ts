@@ -10,7 +10,7 @@ import {
 
 export class FilterConsultaDto {
   @IsOptional()
-  @IsIn(['AGENDADA', 'REALIZADA', 'CANCELADA'])
+  @IsIn(['Agendada', 'Realizada', 'Cancelada'])
   status?: string;
 
   @IsOptional()

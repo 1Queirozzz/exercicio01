@@ -7,8 +7,10 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import mongoose, { isObjectIdOrHexString, Model } from 'mongoose';
+import { Consulta } from '../consulta/schema/consultaschema.js';
 import { CreatePacienteDto } from './dto/create-paciente.dto.js';
 import { FilterPacienteDto } from './dto/filter-paciente.dto.js';
+import { UpdatePacienteDto } from './dto/update-paciente.dto.js';
 import { Paciente } from './schema/pacienteschema.js';
 
 @Injectable()
@@ -18,6 +20,8 @@ export class PacienteService {
   constructor(
     @InjectModel(Paciente.name)
     private readonly pacienteModel: Model<Paciente>,
+    @InjectModel(Consulta.name)
+    private readonly consultaModel: Model<Consulta>,
   ) {}
 
   async create(createPacienteDto: CreatePacienteDto) {
@@ -49,6 +53,7 @@ export class PacienteService {
 
   findAll(filterDto: FilterPacienteDto) {
     const filter = {
+      ativo: true,
       ...(filterDto.convenio ? { convenio: filterDto.convenio } : {}),
       ...(filterDto.nome
         ? {
@@ -88,5 +93,74 @@ export class PacienteService {
     }
 
     return paciente;
+  }
+
+  async update(id: string, updatePacienteDto: UpdatePacienteDto) {
+    if (!isObjectIdOrHexString(id)) {
+      throw new BadRequestException('O ID do paciente é inválido');
+    }
+
+    try {
+      const paciente = await this.pacienteModel
+        .findByIdAndUpdate(id, { $set: updatePacienteDto }, {
+          new: true,
+          runValidators: true,
+        })
+        .exec();
+      if (!paciente) {
+        throw new NotFoundException(`Paciente com ID ${id} não encontrado`);
+      }
+
+      return paciente;
+    } catch (error: unknown) {
+      if (error instanceof mongoose.Error.ValidationError) {
+        this.logger.warn(`Validação do paciente: ${error.message}`);
+        throw new BadRequestException(error.message);
+      }
+
+      throw error;
+    }
+  }
+
+  async reativar(id: string) {
+    if (!isObjectIdOrHexString(id)) {
+      throw new BadRequestException('O ID do paciente é inválido');
+    }
+
+    const paciente = await this.pacienteModel
+      .findByIdAndUpdate(id, { $set: { ativo: true } }, { new: true })
+      .exec();
+    if (!paciente) {
+      throw new NotFoundException(`Paciente com ID ${id} não encontrado`);
+    }
+
+    return paciente;
+  }
+
+  async remove(id: string) {
+    if (!isObjectIdOrHexString(id)) {
+      throw new BadRequestException('O ID do paciente é inválido');
+    }
+
+    const paciente = await this.pacienteModel.findById(id).exec();
+    if (!paciente) {
+      throw new NotFoundException(`Paciente com ID ${id} não encontrado`);
+    }
+
+    const consultaAgendada = await this.consultaModel
+      .findOne({ pacienteId: id, status: 'Agendada' })
+      .exec();
+    if (consultaAgendada) {
+      throw new BadRequestException(
+        'Não é possível desativar paciente com consultas agendadas',
+      );
+    }
+
+    const pacienteDesativado = await this.pacienteModel
+      .findByIdAndUpdate(id, { $set: { ativo: false } })
+      .exec();
+    if (!pacienteDesativado) {
+      throw new NotFoundException(`Paciente com ID ${id} não encontrado`);
+    }
   }
 }

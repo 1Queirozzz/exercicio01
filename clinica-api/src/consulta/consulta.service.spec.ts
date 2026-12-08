@@ -10,10 +10,12 @@ describe('ConsultaService', () => {
   const consultaModel = {
     create: vi.fn(),
     find: vi.fn(),
+    findOne: vi.fn(),
     findById: vi.fn(),
     findByIdAndUpdate: vi.fn(),
     findByIdAndDelete: vi.fn(),
     findOneAndUpdate: vi.fn(),
+    findOneAndDelete: vi.fn(),
   };
   const pacienteModel = {
     findByIdAndUpdate: vi.fn(),
@@ -35,9 +37,9 @@ describe('ConsultaService', () => {
   it('creates a consultation', async () => {
     const dto = {
       codigoAtendimento: 'ATD-001',
-      pacienteId: '507f1f77bcf86cd799439011',
-      medicoId: '507f1f77bcf86cd799439012',
-      valorCobrado: 150,
+      paciente: '507f1f77bcf86cd799439011',
+      medico: '507f1f77bcf86cd799439012',
+      valorBaseConsulta: 150,
     };
     const created = { _id: '507f1f77bcf86cd799439013', ...dto };
     consultaModel.create.mockResolvedValue(created);
@@ -46,16 +48,40 @@ describe('ConsultaService', () => {
     expect(consultaModel.create).toHaveBeenCalledWith(dto);
   });
 
+  it('forces a patient to create consultations under their own identity', async () => {
+    const dto = {
+      codigoAtendimento: 'ATD-001',
+      paciente: '507f1f77bcf86cd799439012',
+      medico: '507f1f77bcf86cd799439013',
+      valorBaseConsulta: 150,
+    };
+    const user = {
+      userId: '507f1f77bcf86cd799439011',
+      email: 'ana@example.com',
+      role: 'paciente' as const,
+    };
+    consultaModel.create.mockResolvedValue({});
+
+    await service.create(dto, user);
+
+    expect(consultaModel.create).toHaveBeenCalledWith({
+      ...dto,
+      paciente: user.userId,
+    });
+  });
+
   it('lists consultations', async () => {
     const consultations = [{ codigoAtendimento: 'ATD-001' }];
     const query = {
       select: vi.fn(),
+      populate: vi.fn(),
       sort: vi.fn(),
       skip: vi.fn(),
       limit: vi.fn(),
       exec: vi.fn().mockResolvedValue(consultations),
     };
     query.select.mockReturnValue(query);
+    query.populate.mockReturnValue(query);
     query.sort.mockReturnValue(query);
     query.skip.mockReturnValue(query);
     query.limit.mockReturnValue(query);
@@ -68,67 +94,272 @@ describe('ConsultaService', () => {
         maxValor: 200,
         page: 2,
         limit: 5,
-        sortBy: 'valorCobrado',
+        sortBy: 'valorTotal',
         sortOrder: 'asc',
       }),
     ).resolves.toBe(consultations);
     expect(consultaModel.find).toHaveBeenCalledWith({
       status: 'Agendada',
-      valorCobrado: { $gte: 50, $lte: 200 },
+      valorTotal: { $gte: 50, $lte: 200 },
     });
+
     expect(query.select).toHaveBeenCalledWith('-__v');
-    expect(query.sort).toHaveBeenCalledWith({ valorCobrado: 1 });
+    expect(query.populate).toHaveBeenNthCalledWith(
+      1,
+      'paciente',
+      'nome email cpf',
+    );
+    expect(query.populate).toHaveBeenNthCalledWith(
+      2,
+      'medico',
+      'nome email crm especialidade',
+    );
+    expect(query.sort).toHaveBeenCalledWith({ valorTotal: 1 });
     expect(query.skip).toHaveBeenCalledWith(5);
     expect(query.limit).toHaveBeenCalledWith(5);
+  });
+
+  it('limits patient consultation listings to the authenticated patient', async () => {
+    const query = {
+      select: vi.fn(),
+      populate: vi.fn(),
+      sort: vi.fn(),
+      skip: vi.fn(),
+      limit: vi.fn(),
+      exec: vi.fn().mockResolvedValue([]),
+    };
+    query.select.mockReturnValue(query);
+    query.populate.mockReturnValue(query);
+    query.sort.mockReturnValue(query);
+    query.skip.mockReturnValue(query);
+    query.limit.mockReturnValue(query);
+    consultaModel.find.mockReturnValue(query);
+    const user = {
+      userId: '507f1f77bcf86cd799439011',
+      email: 'ana@example.com',
+      role: 'paciente' as const,
+    };
+
+    await service.findAll({}, user);
+
+    expect(consultaModel.find).toHaveBeenCalledWith({
+      paciente: user.userId,
+    });
+  });
+
+  it('does not disclose another patient consultation by ID', async () => {
+    const query = {
+      select: vi.fn(),
+      populate: vi.fn(),
+      exec: vi.fn().mockResolvedValue(null),
+    };
+    query.select.mockReturnValue(query);
+    query.populate.mockReturnValue(query);
+    consultaModel.findOne.mockReturnValue(query);
+    const user = {
+      userId: '507f1f77bcf86cd799439011',
+      email: 'ana@example.com',
+      role: 'paciente' as const,
+    };
+
+    await expect(
+      service.findOne('507f1f77bcf86cd799439012', user),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(consultaModel.findOne).toHaveBeenCalledWith({
+      _id: '507f1f77bcf86cd799439012',
+      paciente: user.userId,
+    });
   });
 
   it('finds a consultation by ID', async () => {
     const consultation = { codigoAtendimento: 'ATD-001' };
     const query = {
       select: vi.fn(),
+      populate: vi.fn(),
       exec: vi.fn().mockResolvedValue(consultation),
     };
     query.select.mockReturnValue(query);
+    query.populate.mockReturnValue(query);
     consultaModel.findById.mockReturnValue(query);
 
-    await expect(service.findOne('507f1f77bcf86cd799439011')).resolves.toBe(consultation);
+    await expect(service.findOne('507f1f77bcf86cd799439011')).resolves.toBe(
+      consultation,
+    );
     expect(query.select).toHaveBeenCalledWith('-__v');
+    expect(query.populate).toHaveBeenNthCalledWith(
+      1,
+      'paciente',
+      'nome email cpf',
+    );
+    expect(query.populate).toHaveBeenNthCalledWith(
+      2,
+      'medico',
+      'nome email crm especialidade',
+    );
   });
 
   it('rejects invalid and missing consultation IDs', async () => {
-    await expect(service.findOne('invalid')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.findOne('invalid')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
     const query = {
       select: vi.fn(),
+      populate: vi.fn(),
       exec: vi.fn().mockResolvedValue(null),
     };
     query.select.mockReturnValue(query);
+    query.populate.mockReturnValue(query);
     consultaModel.findById.mockReturnValue(query);
     await expect(
       service.findOne('507f1f77bcf86cd799439011'),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('updates a consultation and runs schema validators', async () => {
-    const consultation = { observacoesMedicas: 'Retorno' };
+  it('returns a detailed medical record with only selected populated fields', async () => {
+    const consultation = { codigoAtendimento: 'ATD-001' };
+    const query = {
+      select: vi.fn(),
+      populate: vi.fn(),
+      exec: vi.fn().mockResolvedValue(consultation),
+    };
+    query.select.mockReturnValue(query);
+    query.populate.mockReturnValue(query);
+    consultaModel.findById.mockReturnValue(query);
+
+    await expect(service.prontuario('507f1f77bcf86cd799439011')).resolves.toBe(
+      consultation,
+    );
+    expect(query.select).toHaveBeenCalledWith('-__v');
+    expect(query.populate).toHaveBeenNthCalledWith(
+      1,
+      'paciente',
+      'nome cpf convenio totalConsultasRealizadas',
+    );
+    expect(query.populate).toHaveBeenNthCalledWith(
+      2,
+      'medico',
+      'nome crm especialidade',
+    );
+  });
+
+  it('adds a procedure to an active consultation and returns its medical record', async () => {
+    const consultation = {
+      status: 'Agendada',
+      procedimentosExtras: [] as object[],
+      save: vi.fn().mockResolvedValue(undefined),
+    };
     const query = { exec: vi.fn().mockResolvedValue(consultation) };
-    consultaModel.findByIdAndUpdate.mockReturnValue(query);
+    consultaModel.findById.mockReturnValue(query);
+    const prontuario = { valorTotal: 210 };
+    const prontuarioSpy = vi
+      .spyOn(service, 'prontuario')
+      .mockResolvedValue(prontuario as never);
+
+    await expect(
+      service.adicionarProcedimento('507f1f77bcf86cd799439011', {
+        descricao: 'Exame',
+        quantidade: 2,
+        valorUnitario: 30,
+      }),
+    ).resolves.toBe(prontuario);
+    expect(consultation.procedimentosExtras).toEqual([
+      {
+        descricao: 'Exame',
+        quantidade: 2,
+        valorUnitario: 30,
+        subtotal: 60,
+      },
+    ]);
+    expect(consultation.save).toHaveBeenCalledOnce();
+    expect(prontuarioSpy).toHaveBeenCalledWith(
+      '507f1f77bcf86cd799439011',
+      undefined,
+    );
+  });
+
+  it('defaults the quantity of a new procedure to one', async () => {
+    const consultation = {
+      status: 'Agendada',
+      procedimentosExtras: [] as object[],
+      save: vi.fn().mockResolvedValue(undefined),
+    };
+    consultaModel.findById.mockReturnValue({
+      exec: vi.fn().mockResolvedValue(consultation),
+    });
+    vi.spyOn(service, 'prontuario').mockResolvedValue({} as never);
+
+    await service.adicionarProcedimento('507f1f77bcf86cd799439011', {
+      descricao: 'Consulta de retorno',
+      valorUnitario: 45,
+    });
+
+    expect(consultation.procedimentosExtras).toEqual([
+      {
+        descricao: 'Consulta de retorno',
+        quantidade: 1,
+        valorUnitario: 45,
+        subtotal: 45,
+      },
+    ]);
+  });
+
+  it.each(['Cancelada', 'Realizada'])(
+    'rejects adding a procedure to a %s consultation',
+    async (status) => {
+      consultaModel.findById.mockReturnValue({
+        exec: vi.fn().mockResolvedValue({
+          status,
+          procedimentosExtras: [],
+          save: vi.fn(),
+        }),
+      });
+
+      await expect(
+        service.adicionarProcedimento('507f1f77bcf86cd799439011', {
+          descricao: 'Exame',
+          valorUnitario: 30,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    },
+  );
+
+  it('returns not found when adding a procedure to a missing consultation', async () => {
+    consultaModel.findById.mockReturnValue({
+      exec: vi.fn().mockResolvedValue(null),
+    });
+
+    await expect(
+      service.adicionarProcedimento('507f1f77bcf86cd799439011', {
+        descricao: 'Exame',
+        valorUnitario: 30,
+      }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('updates a consultation and runs schema validators', async () => {
+    const consultation = {
+      observacoesMedicas: undefined,
+      save: vi.fn().mockResolvedValue({ observacoesMedicas: 'Retorno' }),
+    };
+    const query = { exec: vi.fn().mockResolvedValue(consultation) };
+    consultaModel.findById.mockReturnValue(query);
 
     await expect(
       service.update('507f1f77bcf86cd799439011', {
         observacoesMedicas: 'Retorno',
       }),
-    ).resolves.toBe(consultation);
-    expect(consultaModel.findByIdAndUpdate).toHaveBeenCalledWith(
+    ).resolves.toEqual({ observacoesMedicas: 'Retorno' });
+    expect(consultaModel.findById).toHaveBeenCalledWith(
       '507f1f77bcf86cd799439011',
-      { $set: { observacoesMedicas: 'Retorno' } },
-      { new: true, runValidators: true },
     );
+    expect(consultation.observacoesMedicas).toBe('Retorno');
+    expect(consultation.save).toHaveBeenCalledOnce();
   });
 
   it('finalizes an appointment and increments the linked patient history', async () => {
     const appointment = {
       status: 'Agendada',
-      pacienteId: '507f1f77bcf86cd799439012',
+      paciente: '507f1f77bcf86cd799439012',
     };
     const finalizedAppointment = {
       ...appointment,
@@ -171,9 +402,9 @@ describe('ConsultaService', () => {
     };
     consultaModel.findById.mockReturnValue(findQuery);
 
-    await expect(
-      service.finalizar('507f1f77bcf86cd799439011'),
-    ).rejects.toThrow('Apenas consultas agendadas podem ser finalizadas');
+    await expect(service.finalizar('507f1f77bcf86cd799439011')).rejects.toThrow(
+      'Apenas consultas agendadas podem ser finalizadas',
+    );
     expect(consultaModel.findOneAndUpdate).not.toHaveBeenCalled();
     expect(pacienteModel.findByIdAndUpdate).not.toHaveBeenCalled();
   });
@@ -195,9 +426,9 @@ describe('ConsultaService', () => {
     consultaModel.findById.mockReturnValue(findQuery);
     consultaModel.findOneAndUpdate.mockReturnValue(cancelQuery);
 
-    await expect(
-      service.cancelar('507f1f77bcf86cd799439011'),
-    ).resolves.toBe(cancelled);
+    await expect(service.cancelar('507f1f77bcf86cd799439011')).resolves.toBe(
+      cancelled,
+    );
     expect(consultaModel.findOneAndUpdate).toHaveBeenCalledWith(
       {
         _id: '507f1f77bcf86cd799439011',
@@ -214,9 +445,7 @@ describe('ConsultaService', () => {
     };
     consultaModel.findById.mockReturnValue(findQuery);
 
-    await expect(
-      service.cancelar('507f1f77bcf86cd799439011'),
-    ).rejects.toThrow(
+    await expect(service.cancelar('507f1f77bcf86cd799439011')).rejects.toThrow(
       'Não é possível cancelar um atendimento já finalizado',
     );
     expect(consultaModel.findOneAndUpdate).not.toHaveBeenCalled();
@@ -254,9 +483,9 @@ describe('ConsultaService', () => {
         exec: vi.fn().mockResolvedValue({ status }),
       });
 
-      await expect(
-        service.remove('507f1f77bcf86cd799439011'),
-      ).rejects.toThrow('Cancele a consulta antes de removê-la fisicamente');
+      await expect(service.remove('507f1f77bcf86cd799439011')).rejects.toThrow(
+        'Cancele a consulta antes de removê-la fisicamente',
+      );
       expect(consultaModel.findByIdAndDelete).not.toHaveBeenCalled();
     },
   );

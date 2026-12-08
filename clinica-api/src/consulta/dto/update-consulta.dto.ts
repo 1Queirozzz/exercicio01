@@ -3,7 +3,10 @@ import { IsOptional, IsString } from 'class-validator';
 import { CreateConsultaDto } from './create-consulta.dto.js';
 
 export class UpdateConsultaDto extends PartialType(
-  PickType(CreateConsultaDto, ['valorCobrado'] as const),
+  PickType(CreateConsultaDto, [
+    'valorBaseConsulta',
+    'procedimentosExtras',
+  ] as const),
 ) {
   @IsOptional()
   @IsString()

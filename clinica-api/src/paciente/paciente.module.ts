@@ -13,6 +13,7 @@ import { Consulta, ConsultaSchema } from '../consulta/schema/consultaschema.js';
     ]),
   ],
   controllers: [PacienteController],
-  providers: [PacienteService]
+  providers: [PacienteService],
+  exports: [MongooseModule, PacienteService],
 })
 export class PacienteModule {}

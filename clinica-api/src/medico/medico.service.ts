@@ -1,12 +1,11 @@
 import {
   BadRequestException,
-  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import mongoose, { isObjectIdOrHexString, Model } from 'mongoose';
+import { isObjectIdOrHexString, Model } from 'mongoose';
 import { Consulta } from '../consulta/schema/consultaschema.js';
 import { CreateMedicoDto } from './dto/create-medico.dto.js';
 import { FilterMedicoDto } from './dto/filter-medico.dto.js';
@@ -24,31 +23,26 @@ export class MedicoService {
     private readonly consultaModel: Model<Consulta>,
   ) {}
 
+  buscarPorEmailComSenha(email: string) {
+    return this.medicoModel
+      .findOne({ email })
+      .select('+senha')
+      .exec();
+  }
+
+  buscarPorIdEEmail(id: string, email: string) {
+    return this.medicoModel
+      .findOne({ _id: id, email })
+      .select('_id email ativo')
+      .exec();
+  }
+
   async create(createMedicoDto: CreateMedicoDto) {
-    try {
-      return await this.medicoModel.create(createMedicoDto);
-    } catch (error: unknown) {
-      if (
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        error.code === 11000
-      ) {
-        this.logger.warn('Tentativa de cadastrar CRM duplicado');
-        throw new ConflictException('CRM já cadastrado');
-      }
-
-      if (error instanceof mongoose.Error.ValidationError) {
-        this.logger.warn(`Validação do médico: ${error.message}`);
-        throw new BadRequestException(error.message);
-      }
-
-      this.logger.error(
-        'Falha ao criar médico',
-        error instanceof Error ? error.stack : String(error),
-      );
-      throw error;
-    }
+    const novoMedico = new this.medicoModel(createMedicoDto);
+    const salvo = await novoMedico.save();
+    const { senha, ...resultado } = salvo.toObject();
+    void senha;
+    return { ...resultado, id: salvo.id };
   }
 
   findAll(filterDto: FilterMedicoDto) {
@@ -100,35 +94,28 @@ export class MedicoService {
       throw new BadRequestException('O ID do médico é inválido');
     }
 
-    try {
-      const medico = await this.medicoModel
-        .findByIdAndUpdate(id, { $set: updateMedicoDto }, {
+    const medico = await this.medicoModel
+      .findByIdAndUpdate(
+        id,
+        { $set: updateMedicoDto },
+        {
           new: true,
           runValidators: true,
-        })
-        .exec();
-      if (!medico) {
-        throw new NotFoundException(`Médico com ID ${id} não encontrado`);
-      }
-
-      if (
-        updateMedicoDto.valorConsulta !== undefined &&
-        updateMedicoDto.valorConsulta < 50
-      ) {
-        this.logger.warn(
-          'Atenção: Valor de consulta abaixo do piso da clínica.',
-        );
-      }
-
-      return medico;
-    } catch (error: unknown) {
-      if (error instanceof mongoose.Error.ValidationError) {
-        this.logger.warn(`Validação do médico: ${error.message}`);
-        throw new BadRequestException(error.message);
-      }
-
-      throw error;
+        },
+      )
+      .exec();
+    if (!medico) {
+      throw new NotFoundException(`Médico com ID ${id} não encontrado`);
     }
+
+    if (
+      updateMedicoDto.valorConsulta !== undefined &&
+      updateMedicoDto.valorConsulta < 50
+    ) {
+      this.logger.warn('Atenção: Valor de consulta abaixo do piso da clínica.');
+    }
+
+    return medico;
   }
 
   async remove(id: string) {
@@ -147,7 +134,7 @@ export class MedicoService {
     }
 
     const consultaVinculada = await this.consultaModel
-      .findOne({ medicoId: id })
+      .findOne({ medico: id })
       .exec();
     if (consultaVinculada) {
       throw new BadRequestException(

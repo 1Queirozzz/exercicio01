@@ -1,6 +1,12 @@
-import { IsNumber, IsString } from 'class-validator';
+import { IsEmail, IsNumber, IsString } from 'class-validator';
 
 export class CreateMedicoDto {
+  @IsEmail()
+  email!: string;
+
+  @IsString()
+  senha!: string;
+
   @IsString()
   crm!: string;
 

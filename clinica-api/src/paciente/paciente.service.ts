@@ -1,12 +1,10 @@
 import {
   BadRequestException,
-  ConflictException,
   Injectable,
-  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import mongoose, { isObjectIdOrHexString, Model } from 'mongoose';
+import { isObjectIdOrHexString, Model } from 'mongoose';
 import { Consulta } from '../consulta/schema/consultaschema.js';
 import { CreatePacienteDto } from './dto/create-paciente.dto.js';
 import { FilterPacienteDto } from './dto/filter-paciente.dto.js';
@@ -15,8 +13,6 @@ import { Paciente } from './schema/pacienteschema.js';
 
 @Injectable()
 export class PacienteService {
-  private readonly logger = new Logger(PacienteService.name);
-
   constructor(
     @InjectModel(Paciente.name)
     private readonly pacienteModel: Model<Paciente>,
@@ -24,31 +20,26 @@ export class PacienteService {
     private readonly consultaModel: Model<Consulta>,
   ) {}
 
+  buscarPorEmailComSenha(email: string) {
+    return this.pacienteModel
+      .findOne({ email })
+      .select('+senha')
+      .exec();
+  }
+
+  buscarPorIdEEmail(id: string, email: string) {
+    return this.pacienteModel
+      .findOne({ _id: id, email })
+      .select('_id email ativo')
+      .exec();
+  }
+
   async create(createPacienteDto: CreatePacienteDto) {
-    try {
-      return await this.pacienteModel.create(createPacienteDto);
-    } catch (error: unknown) {
-      if (
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        error.code === 11000
-      ) {
-        this.logger.warn('Tentativa de cadastrar CPF duplicado');
-        throw new ConflictException('CPF já cadastrado');
-      }
-
-      if (error instanceof mongoose.Error.ValidationError) {
-        this.logger.warn(`Validação do paciente: ${error.message}`);
-        throw new BadRequestException(error.message);
-      }
-
-      this.logger.error(
-        'Falha ao criar paciente',
-        error instanceof Error ? error.stack : String(error),
-      );
-      throw error;
-    }
+    const novoPaciente = new this.pacienteModel(createPacienteDto);
+    const salvo = await novoPaciente.save();
+    const { senha, ...resultado } = salvo.toObject();
+    void senha;
+    return { ...resultado, id: salvo.id };
   }
 
   findAll(filterDto: FilterPacienteDto) {
@@ -100,26 +91,21 @@ export class PacienteService {
       throw new BadRequestException('O ID do paciente é inválido');
     }
 
-    try {
-      const paciente = await this.pacienteModel
-        .findByIdAndUpdate(id, { $set: updatePacienteDto }, {
+    const paciente = await this.pacienteModel
+      .findByIdAndUpdate(
+        id,
+        { $set: updatePacienteDto },
+        {
           new: true,
           runValidators: true,
-        })
-        .exec();
-      if (!paciente) {
-        throw new NotFoundException(`Paciente com ID ${id} não encontrado`);
-      }
-
-      return paciente;
-    } catch (error: unknown) {
-      if (error instanceof mongoose.Error.ValidationError) {
-        this.logger.warn(`Validação do paciente: ${error.message}`);
-        throw new BadRequestException(error.message);
-      }
-
-      throw error;
+        },
+      )
+      .exec();
+    if (!paciente) {
+      throw new NotFoundException(`Paciente com ID ${id} não encontrado`);
     }
+
+    return paciente;
   }
 
   async reativar(id: string) {
@@ -148,7 +134,7 @@ export class PacienteService {
     }
 
     const consultaAgendada = await this.consultaModel
-      .findOne({ pacienteId: id, status: 'Agendada' })
+      .findOne({ paciente: id, status: 'Agendada' })
       .exec();
     if (consultaAgendada) {
       throw new BadRequestException(

@@ -16,12 +16,14 @@ import { CreatePacienteDto } from './dto/create-paciente.dto.js';
 import { FilterPacienteDto } from './dto/filter-paciente.dto.js';
 import { UpdatePacienteDto } from './dto/update-paciente.dto.js';
 import { PacienteService } from './paciente.service.js';
+import { Public } from '../core/decorators/public.decorator.js';
 
 @Controller('pacientes')
 export class PacienteController {
   constructor(private readonly pacienteService: PacienteService) {}
 
   @Post()
+  @Public()
   async create(
     @Body() createPacienteDto: CreatePacienteDto,
     @Res({ passthrough: true }) response: Pick<Response, 'location'>,

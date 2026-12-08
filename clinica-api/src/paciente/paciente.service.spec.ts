@@ -7,12 +7,13 @@ import { Consulta } from '../consulta/schema/consultaschema.js';
 
 describe('PacienteService', () => {
   let service: PacienteService;
-  const pacienteModel = {
+  const pacienteModel = Object.assign(vi.fn(), {
     create: vi.fn(),
     find: vi.fn(),
+    findOne: vi.fn(),
     findById: vi.fn(),
     findByIdAndUpdate: vi.fn(),
-  };
+  });
   const consultaModel = {
     findOne: vi.fn(),
   };
@@ -30,13 +31,51 @@ describe('PacienteService', () => {
     service = module.get<PacienteService>(PacienteService);
   });
 
-  it('creates a patient', async () => {
-    const dto = { cpf: '12345678900', nome: 'Ana', idade: 30 };
-    const created = { _id: '507f1f77bcf86cd799439011', ...dto };
-    pacienteModel.create.mockResolvedValue(created);
+  it('loads the patient password hash only for authentication', async () => {
+    const patient = { email: 'ana@example.com', senha: 'bcrypt-hash' };
+    const query = {
+      select: vi.fn(),
+      exec: vi.fn().mockResolvedValue(patient),
+    };
+    query.select.mockReturnValue(query);
+    pacienteModel.findOne.mockReturnValue(query);
 
-    await expect(service.create(dto)).resolves.toBe(created);
-    expect(pacienteModel.create).toHaveBeenCalledWith(dto);
+    await expect(
+      service.buscarPorEmailComSenha('ana@example.com'),
+    ).resolves.toBe(patient);
+    expect(pacienteModel.findOne).toHaveBeenCalledWith({
+      email: 'ana@example.com',
+    });
+    expect(query.select).toHaveBeenCalledWith('+senha');
+  });
+
+  it('creates a patient', async () => {
+    const dto = {
+      cpf: '12345678900',
+      email: 'ana@example.com',
+      senha: 'senha-segura',
+      nome: 'Ana',
+      idade: 30,
+    };
+    const created = { _id: '507f1f77bcf86cd799439011', ...dto };
+    const save = vi.fn().mockResolvedValue({
+      toObject: () => created,
+      id: '507f1f77bcf86cd799439011',
+    });
+    pacienteModel.mockImplementation(function () {
+      return { save };
+    });
+
+    await expect(service.create(dto)).resolves.toEqual({
+      _id: '507f1f77bcf86cd799439011',
+      id: '507f1f77bcf86cd799439011',
+      cpf: dto.cpf,
+      email: dto.email,
+      nome: dto.nome,
+      idade: dto.idade,
+    });
+    expect(pacienteModel).toHaveBeenCalledWith(dto);
+    expect(save).toHaveBeenCalledOnce();
   });
 
   it('lists patients', async () => {
@@ -84,12 +123,16 @@ describe('PacienteService', () => {
     query.select.mockReturnValue(query);
     pacienteModel.findById.mockReturnValue(query);
 
-    await expect(service.findOne('507f1f77bcf86cd799439011')).resolves.toBe(patient);
+    await expect(service.findOne('507f1f77bcf86cd799439011')).resolves.toBe(
+      patient,
+    );
     expect(query.select).toHaveBeenCalledWith('-__v');
   });
 
   it('rejects invalid and missing patient IDs', async () => {
-    await expect(service.findOne('invalid')).rejects.toBeInstanceOf(BadRequestException);
+    await expect(service.findOne('invalid')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
     const query = {
       select: vi.fn(),
       exec: vi.fn().mockResolvedValue(null),
@@ -121,9 +164,9 @@ describe('PacienteService', () => {
     const query = { exec: vi.fn().mockResolvedValue(patient) };
     pacienteModel.findByIdAndUpdate.mockReturnValue(query);
 
-    await expect(
-      service.reativar('507f1f77bcf86cd799439011'),
-    ).resolves.toBe(patient);
+    await expect(service.reativar('507f1f77bcf86cd799439011')).resolves.toBe(
+      patient,
+    );
     expect(pacienteModel.findByIdAndUpdate).toHaveBeenCalledWith(
       '507f1f77bcf86cd799439011',
       { $set: { ativo: true } },
@@ -154,7 +197,7 @@ describe('PacienteService', () => {
       service.remove('507f1f77bcf86cd799439011'),
     ).resolves.toBeUndefined();
     expect(consultaModel.findOne).toHaveBeenCalledWith({
-      pacienteId: '507f1f77bcf86cd799439011',
+      paciente: '507f1f77bcf86cd799439011',
       status: 'Agendada',
     });
     expect(pacienteModel.findByIdAndUpdate).toHaveBeenCalledWith(
@@ -173,9 +216,7 @@ describe('PacienteService', () => {
     pacienteModel.findById.mockReturnValue(patientFindQuery);
     consultaModel.findOne.mockReturnValue(consultationFindQuery);
 
-    await expect(
-      service.remove('507f1f77bcf86cd799439011'),
-    ).rejects.toThrow(
+    await expect(service.remove('507f1f77bcf86cd799439011')).rejects.toThrow(
       'Não é possível desativar paciente com consultas agendadas',
     );
     expect(pacienteModel.findByIdAndUpdate).not.toHaveBeenCalled();

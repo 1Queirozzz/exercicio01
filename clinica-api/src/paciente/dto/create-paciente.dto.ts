@@ -1,6 +1,18 @@
-import { IsBoolean, IsInt, IsOptional, IsString } from 'class-validator';
+import {
+  IsBoolean,
+  IsEmail,
+  IsInt,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 
 export class CreatePacienteDto {
+  @IsEmail()
+  email!: string;
+
+  @IsString()
+  senha!: string;
+
   @IsString()
   cpf!: string;
 

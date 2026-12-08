@@ -24,8 +24,12 @@ iniciar a aplicação. No PowerShell:
 
 ```powershell
 $env:MONGODB_URI = "mongodb://localhost:27017/clinica"
+$env:JWT_SECRET = "<segredo-aleatorio-com-pelo-menos-32-bytes>"
 npm run start:dev
 ```
+
+`JWT_SECRET` é obrigatório, deve ter pelo menos 32 bytes e ser mantido em
+segredo. Os tokens de acesso expiram após uma hora.
 
 Não envie arquivos `.env` com credenciais ou informações sensíveis para o
 repositório. Eles são ignorados pelo Git.
@@ -49,6 +53,20 @@ ambiente `PORT`.
 
 ## Rotas
 
+### Autenticação
+
+| Método | Rota | Descrição |
+|---|---|---|
+| `POST` | `/auth/login` | Autentica paciente ou médico por e-mail e senha |
+
+O login retorna `access_token`, assinado com `sub` e `email` (sem senha ou
+papel). Envie-o nas demais requisições pelo cabeçalho
+`Authorization: Bearer <access_token>`. Todas as rotas exigem autenticação,
+exceto o login, `GET /` e o cadastro `POST /pacientes`. Criar, editar e remover
+médicos exige token com papel de médico, derivado do cadastro; as leituras
+exigem apenas autenticação. A criação inicial de médicos deve ser provisionada
+de forma controlada.
+
 ### Pacientes
 
 | Método | Rota | Descrição |
@@ -64,6 +82,8 @@ Exemplo de corpo para `POST /pacientes`:
 
 ```json
 {
+  "email": "ana@example.com",
+  "senha": "senha-segura",
   "cpf": "12345678900",
   "nome": "Ana Silva",
   "idade": 30,
@@ -93,6 +113,8 @@ Exemplo de corpo para `POST /medicos`:
 
 ```json
 {
+  "email": "joao@example.com",
+  "senha": "senha-segura",
   "crm": "12345",
   "nome": "João Souza",
   "especialidade": "Cardiologia",

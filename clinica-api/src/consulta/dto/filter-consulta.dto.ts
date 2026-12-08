@@ -1,12 +1,5 @@
 import { Type } from 'class-transformer';
-import {
-  IsIn,
-  IsInt,
-  IsNumber,
-  IsOptional,
-  Max,
-  Min,
-} from 'class-validator';
+import { IsIn, IsInt, IsNumber, IsOptional, Max, Min } from 'class-validator';
 
 export class FilterConsultaDto {
   @IsOptional()
@@ -39,7 +32,7 @@ export class FilterConsultaDto {
   limit?: number;
 
   @IsOptional()
-  @IsIn(['createdAt', 'codigoAtendimento', 'valorCobrado', 'status'])
+  @IsIn(['createdAt', 'codigoAtendimento', 'valorTotal', 'status'])
   sortBy?: string;
 
   @IsOptional()
